@@ -1,0 +1,265 @@
+# VoiceLoom — AI Character Calling Platform
+
+Build AI characters, give them cloned voices, and talk to them over real-time, low-latency voice calls. Supports single characters and an "AI Family" of many independent characters — each with its own personality, voice, memory and conversation history.
+
+- **Frontend**: React + Vite + Tailwind CSS + React Router + Zustand
+- **Backend**: Node.js + Express + MongoDB (Mongoose) + JWT + bcrypt
+- **Voice**: ElevenLabs (voice cloning + Conversational AI over WebRTC for streaming, interruptible calls)
+- **Storage**: Cloudinary for avatars (optional), MongoDB Atlas for data
+
+---
+
+## Table of contents
+
+1. [Features](#features)
+2. [Architecture](#architecture)
+3. [Prerequisites](#prerequisites)
+4. [Local setup](#local-setup)
+5. [Environment variables](#environment-variables)
+6. [Running locally](#running-locally)
+7. [Render deployment](#render-deployment)
+8. [API overview](#api-overview)
+9. [How the real-time call works](#how-the-real-time-call-works)
+10. [Security notes](#security-notes)
+
+---
+
+## Features
+
+- **Auth** — username + password registration/login, hashed passwords, JWT sessions, protected routes, per-user ownership isolation.
+- **Character management** — create, edit, duplicate, archive, delete; favourite; avatar (upload + colour); up to **20,000 words** of personality/background (never silently truncated).
+- **AI Family** — many independent characters with a dedicated selector; switch characters mid-call.
+- **Voice cloning** — upload an audio sample (validated format/duration/size), preview it, confirm consent, clone via ElevenLabs, preview and assign the cloned voice.
+- **Real-time calling** — WebRTC streaming audio, live waveform, mute, pause/resume, end call, live transcript, character switching, connection/error states.
+- **Personality & memory engine** — core instructions + retrieval over large background documents + relevant long-term memories + recent history, injected per call.
+- **Call history** — saved transcripts, revisit and delete records.
+- **Memories** — view, add, edit, delete; auto-extraction from calls (OpenAI when configured, heuristic fallback).
+- **Responsive** — mobile-first, works on desktop/tablet/phone.
+
+---
+
+## Architecture
+
+```
+Agentic/
+├── client/        React SPA (Vite)
+├── server/        Express API
+└── package.json   workspace scripts (local dev)
+```
+
+The backend exposes a REST API under `/api`. The frontend talks to it via `fetch`. Real-time calls use the ElevenLabs Conversational AI **WebRTC** connection: the server issues a short-lived **conversation token** (never exposing the API key to the browser) and the browser connects directly to ElevenLabs.
+
+Provider integrations are wrapped behind thin service modules (`server/src/services/voice` and `server/src/services/ai`) so they can be swapped without touching routes or UI.
+
+---
+
+## Prerequisites
+
+- Node.js **20+** (22 recommended)
+- A [MongoDB Atlas](https://www.mongodb.com/atlas) cluster (free tier is fine)
+- An [ElevenLabs](https://elevenlabs.io) account + API key
+- (Optional) [OpenAI](https://platform.openai.com) API key for memory extraction
+- (Optional) [Cloudinary](https://cloudinary.com) account for avatar storage
+
+---
+
+## Local setup
+
+### 1. Install dependencies
+
+```bash
+# from the repo root
+npm install                  # dev tooling (concurrently)
+cd server && npm install     # backend
+cd ../client && npm install  # frontend
+```
+
+### 2. Configure the server
+
+```bash
+cp .env.example server/.env
+```
+
+Edit `server/.env` and set at minimum:
+
+```env
+MONGODB_URI=mongodb+srv://USER:PASS@cluster.mongodb.net/voiceloom
+JWT_SECRET=some-long-random-string
+ELEVENLABS_API_KEY=sk_...
+```
+
+### 3. Configure the client (optional)
+
+```bash
+cp client/.env.example client/.env
+```
+
+`VITE_API_URL` can be left empty during local dev — the Vite dev server proxies `/api` to `http://localhost:4000`.
+
+### 4. Run
+
+```bash
+# from the repo root (runs both)
+npm run dev
+```
+
+- Client: http://localhost:5173
+- API: http://localhost:4000/api
+
+---
+
+## Environment variables
+
+| Variable | Required | Description |
+| --- | --- | --- |
+| `PORT` | no | API port (default `4000`) |
+| `MONGODB_URI` | **yes** | MongoDB Atlas connection string |
+| `JWT_SECRET` | **yes** | Secret for signing JWTs |
+| `JWT_EXPIRES_IN` | no | Token lifetime (default `7d`) |
+| `CLIENT_ORIGINS` | no | Comma-separated allowed CORS origins (prod) |
+| `ELEVENLABS_API_KEY` | **yes** | ElevenLabs API key (cloning + calling) |
+| `ELEVENLABS_API_BASE` | no | API base (default `https://api.elevenlabs.io`) |
+| `ELEVENLABS_TTS_MODEL` | no | Call TTS model (default `eleven_v3_conversational`) |
+| `ELEVENLABS_LLM` | no | Call LLM (default `gpt-4o-mini`) |
+| `OPENAI_API_KEY` | no | Memory extraction (optional) |
+| `CLOUDINARY_CLOUD_NAME` / `_API_KEY` / `_API_SECRET` | no | Avatar storage (optional) |
+
+Client:
+
+| Variable | Required | Description |
+| --- | --- | --- |
+| `VITE_API_URL` | no | API base URL in production |
+
+---
+
+## Running locally
+
+```bash
+npm run dev          # run client + server together (root)
+npm run dev:server   # server only (auto-reload)
+npm run dev:client   # client only
+npm run build        # build the client for production
+```
+
+Production smoke test of the client build:
+
+```bash
+cd client && npm run build && npm run start   # serves dist on PORT (default 3000)
+```
+
+---
+
+## Render deployment
+
+The app deploys as a **single Node.js web service**: the server builds and serves the React client *and* the REST API from one origin (no CORS or `VITE_API_URL` configuration needed). The real-time voice call is WebRTC between the browser and ElevenLabs directly, so no WebSocket proxy is required.
+
+A `render.yaml` Blueprint is included at the repo root. You can deploy with it, or create the service manually.
+
+### 1. MongoDB Atlas
+
+Create a cluster and a database user, then copy the connection string.
+
+### 2. Deploy via Blueprint (recommended)
+
+1. Push this repo to GitHub/GitLab.
+2. In Render, go to **New → Blueprint** and connect the repo.
+3. Render reads `render.yaml` and creates one `voiceloom` web service.
+4. Open the service → **Environment** and set the `sync: false` secrets:
+   - `MONGODB_URI` (Atlas connection string)
+   - `ELEVENLABS_API_KEY`
+   - Optional: `OPENAI_API_KEY`, `CLOUDINARY_*`
+   - `JWT_SECRET` is auto-generated for you.
+
+### 3. Deploy manually (no Blueprint)
+
+Create a **Web Service** with:
+
+| Setting | Value |
+| --- | --- |
+| Root Directory | (repo root) |
+| Runtime | Node |
+| Build command | `npm install && npm install --prefix server && npm install --prefix client --include=dev && npm run build --prefix client` |
+| Start command | `npm run start --prefix server` |
+| Health check path | `/api/health` |
+
+Environment variables:
+
+| Variable | Required | Notes |
+| --- | --- | --- |
+| `NODE_ENV` | yes | `production` |
+| `MONGODB_URI` | **yes** | MongoDB Atlas connection string |
+| `JWT_SECRET` | **yes** | Long random string |
+| `ELEVENLABS_API_KEY` | **yes** | For voice cloning + calling |
+| `OPENAI_API_KEY` | no | Memory extraction |
+| `CLOUDINARY_CLOUD_NAME` / `_API_KEY` / `_API_SECRET` | no | Avatar storage (else stored inline in MongoDB) |
+
+> `PORT` is provided automatically by Render — do not set it.
+
+### 4. Separate services (optional)
+
+If you prefer two services, build the client with `VITE_API_URL` pointing at the API service and set the API's `CLIENT_ORIGINS` to the client's URL. This is not required for the recommended single-service setup.
+
+---
+
+## API overview
+
+| Method | Path | Description |
+| --- | --- | --- |
+| `POST` | `/api/auth/register` | Register |
+| `POST` | `/api/auth/login` | Login |
+| `GET` | `/api/auth/me` | Current user |
+| `GET` | `/api/dashboard` | Dashboard aggregates |
+| `GET/POST` | `/api/characters` | List / create characters |
+| `GET/PUT/DELETE` | `/api/characters/:id` | Read / update / delete |
+| `POST` | `/api/characters/:id/duplicate` | Duplicate |
+| `POST` | `/api/characters/:id/archive` | Toggle archive |
+| `POST` | `/api/characters/:id/favorite` | Toggle favourite |
+| `POST` | `/api/characters/:id/avatar` | Upload avatar (multipart) |
+| `PUT` | `/api/characters/:id/voice` | Assign a cloned voice |
+| `GET/POST` | `/api/voices` | List voices / clone (multipart) |
+| `DELETE` | `/api/voices/:id` | Delete voice |
+| `POST` | `/api/voices/:id/preview` | Synthesize a voice preview |
+| `GET/POST` | `/api/memories` | List / add memories |
+| `PUT/DELETE` | `/api/memories/:id` | Edit / delete a memory |
+| `GET` | `/api/conversations` | List conversations |
+| `GET/DELETE` | `/api/conversations/:id` | Read / delete a conversation |
+| `GET` | `/api/calls` | Call history |
+| `GET/DELETE` | `/api/calls/:id` | Read / delete a call |
+| `POST` | `/api/calls/start` | Start a call (returns WebRTC token) |
+| `POST` | `/api/calls/:id/end` | Finalize a call (save transcript) |
+| `POST` | `/api/calls/:id/abort` | Abort a call |
+| `GET` | `/api/health` | Health check |
+| `GET` | `/api/config` | Provider configuration status |
+
+All routes (except auth/config/health) require `Authorization: Bearer <token>`.
+
+---
+
+## How the real-time call works
+
+1. The user opens `/call/:characterId`.
+2. The client calls `POST /api/calls/start`. The server:
+   - verifies ownership,
+   - ensures the character has a cloned voice,
+   - builds the character's context (core personality + retrieved background + relevant memories + recent history),
+   - ensures a Conversational AI agent exists for that character+voice (cached, regenerated on personality/voice changes),
+   - requests a short-lived **conversation token** from ElevenLabs.
+3. The client connects to ElevenLabs over **WebRTC** using `@elevenlabs/client`'s `Conversation.startSession` (the API key never reaches the browser).
+4. Audio streams both ways; interruptions are supported by the Conversational AI turn config. The transcript is captured from `onMessage` events.
+5. On end, `POST /api/calls/:id/end` persists the transcript, call duration and status, and triggers memory extraction.
+
+**Character switching** finalizes the current call and starts a fresh session (fresh agent + conversation + context) for the new character, so no personality or memory leaks across characters.
+
+**No fake responses**: if `ELEVENLABS_API_KEY` is missing, the API returns a clear `503` and the UI shows a setup banner instead of pretending a call or clone succeeded.
+
+---
+
+## Security notes
+
+- Passwords hashed with bcrypt (12 rounds).
+- JWT authentication on all protected routes; every query is scoped by `owner`.
+- Provider API keys live **only** in server environment variables.
+- Uploads are size/type-limited; voice cloning requires explicit consent confirmation.
+- Rate limiting on auth, API and voice-cloning endpoints.
+- MongoDB query sanitization and Helmet headers enabled.
+- Transcripts and personal information are stored only for the authenticated owner.

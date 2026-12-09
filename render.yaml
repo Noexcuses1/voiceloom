@@ -1,0 +1,38 @@
+# Render Blueprint — AI Character Calling Platform (VoiceLoom)
+#
+# Deploys a SINGLE Node.js web service that:
+#   1. builds the React client (Vite) into client/dist
+#   2. serves the built client AND the REST API from one origin
+#
+# The real-time voice call is WebRTC between the browser and ElevenLabs
+# directly (no server WebSocket), so one service is all that's needed.
+
+services:
+  - type: web
+    name: voiceloom
+    runtime: node
+    rootDir: .
+    buildCommand: npm install && npm install --prefix server && npm install --prefix client --include=dev && npm run build --prefix client
+    startCommand: npm run start --prefix server
+    healthCheckPath: /api/health
+    plan: free
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: JWT_SECRET
+        generateValue: true
+      # Set these in the Render dashboard (or paste values below and set sync: true)
+      - key: MONGODB_URI
+        sync: false
+      - key: ELEVENLABS_API_KEY
+        sync: false
+      # Optional integrations
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: CLOUDINARY_CLOUD_NAME
+        sync: false
+      - key: CLOUDINARY_API_KEY
+        sync: false
+      - key: CLOUDINARY_API_SECRET
+        sync: false
