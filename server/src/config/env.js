@@ -30,8 +30,10 @@ const env = {
     llm: process.env.ELEVENLABS_LLM || 'gpt-4o-mini',
   },
 
-  openai: {
-    apiKey: process.env.OPENAI_API_KEY || '',
+  deepseek: {
+    apiKey: process.env.DEEPSEEK_API_KEY || '',
+    apiBase: (process.env.DEEPSEEK_API_BASE || 'https://api.deepseek.com').replace(/\/$/, ''),
+    model: process.env.DEEPSEEK_MODEL || 'deepseek-chat',
   },
 
   cloudinary: {
@@ -59,6 +61,6 @@ env.cloudinary.configured = Boolean(
   env.cloudinary.cloudName && env.cloudinary.apiKey && env.cloudinary.apiSecret
 );
 env.elevenlabs.configured = Boolean(env.elevenlabs.apiKey);
-env.openai.configured = Boolean(env.openai.apiKey);
+env.deepseek.configured = Boolean(env.deepseek.apiKey);
 
 export default env;

@@ -33,7 +33,7 @@ Build AI characters, give them cloned voices, and talk to them over real-time, l
 - **Real-time calling** — WebRTC streaming audio, live waveform, mute, pause/resume, end call, live transcript, character switching, connection/error states.
 - **Personality & memory engine** — core instructions + retrieval over large background documents + relevant long-term memories + recent history, injected per call.
 - **Call history** — saved transcripts, revisit and delete records.
-- **Memories** — view, add, edit, delete; auto-extraction from calls (OpenAI when configured, heuristic fallback).
+- **Memories** — view, add, edit, delete; auto-extraction from calls (DeepSeek when configured, heuristic fallback).
 - **Responsive** — mobile-first, works on desktop/tablet/phone.
 
 ---
@@ -58,7 +58,7 @@ Provider integrations are wrapped behind thin service modules (`server/src/servi
 - Node.js **20+** (22 recommended)
 - A [MongoDB Atlas](https://www.mongodb.com/atlas) cluster (free tier is fine)
 - An [ElevenLabs](https://elevenlabs.io) account + API key
-- (Optional) [OpenAI](https://platform.openai.com) API key for memory extraction
+- (Optional) [DeepSeek](https://platform.deepseek.com) API key for memory extraction
 - (Optional) [Cloudinary](https://cloudinary.com) account for avatar storage
 
 ---
@@ -121,7 +121,7 @@ npm run dev
 | `ELEVENLABS_API_BASE` | no | API base (default `https://api.elevenlabs.io`) |
 | `ELEVENLABS_TTS_MODEL` | no | Call TTS model (default `eleven_v3_conversational`) |
 | `ELEVENLABS_LLM` | no | Call LLM (default `gpt-4o-mini`) |
-| `OPENAI_API_KEY` | no | Memory extraction (optional) |
+| `DEEPSEEK_API_KEY` | no | Memory extraction (optional) |
 | `CLOUDINARY_CLOUD_NAME` / `_API_KEY` / `_API_SECRET` | no | Avatar storage (optional) |
 
 Client:
@@ -167,7 +167,7 @@ Create a cluster and a database user, then copy the connection string.
 4. Open the service → **Environment** and set the `sync: false` secrets:
    - `MONGODB_URI` (Atlas connection string)
    - `ELEVENLABS_API_KEY`
-   - Optional: `OPENAI_API_KEY`, `CLOUDINARY_*`
+   - Optional: `DEEPSEEK_API_KEY`, `CLOUDINARY_*`
    - `JWT_SECRET` is auto-generated for you.
 
 ### 3. Deploy manually (no Blueprint)
@@ -190,7 +190,7 @@ Environment variables:
 | `MONGODB_URI` | **yes** | MongoDB Atlas connection string |
 | `JWT_SECRET` | **yes** | Long random string |
 | `ELEVENLABS_API_KEY` | **yes** | For voice cloning + calling |
-| `OPENAI_API_KEY` | no | Memory extraction |
+| `DEEPSEEK_API_KEY` | no | Memory extraction |
 | `CLOUDINARY_CLOUD_NAME` / `_API_KEY` / `_API_SECRET` | no | Avatar storage (else stored inline in MongoDB) |
 
 > `PORT` is provided automatically by Render — do not set it.

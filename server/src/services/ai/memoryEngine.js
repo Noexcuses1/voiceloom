@@ -4,7 +4,7 @@ import logger from '../../utils/logger.js';
 
 /**
  * Extract long-term memory candidates from a call transcript.
- * Uses OpenAI when configured; otherwise falls back to a lightweight
+ * Uses DeepSeek when configured; otherwise falls back to a lightweight
  * keyword heuristic that captures statements of preference/identity.
  */
 export async function extractMemories(character, userId, transcript, { conversationId = null } = {}) {
@@ -16,8 +16,8 @@ export async function extractMemories(character, userId, transcript, { conversat
   if (!text) return [];
 
   let candidates = [];
-  if (env.openai.configured) {
-    candidates = await extractWithOpenAI(character, text);
+  if (env.deepseek.configured) {
+    candidates = await extractWithDeepSeek(character, text);
   }
   candidates = candidates.concat(extractHeuristic(character, text));
 
@@ -38,16 +38,16 @@ export async function extractMemories(character, userId, transcript, { conversat
   return created;
 }
 
-async function extractWithOpenAI(character, text) {
+async function extractWithDeepSeek(character, text) {
   try {
-    const res = await fetch('https://api.openai.com/v1/chat/completions', {
+    const res = await fetch(`${env.deepseek.apiBase}/v1/chat/completions`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${env.openai.apiKey}`,
+        Authorization: `Bearer ${env.deepseek.apiKey}`,
       },
       body: JSON.stringify({
-        model: 'gpt-4o-mini',
+        model: env.deepseek.model,
         temperature: 0.2,
         messages: [
           {
@@ -60,10 +60,10 @@ async function extractWithOpenAI(character, text) {
       }),
     });
 
-    if (!res.ok) throw new Error(`OpenAI status ${res.status}`);
+    if (!res.ok) throw new Error(`DeepSeek status ${res.status}`);
     const data = await res.json();
     const raw = data.choices?.[0]?.message?.content || '{}';
-    const parsed = JSON.parse(raw);
+    const parsed = parseJson(raw);
     const arr = Array.isArray(parsed) ? parsed : parsed.memories || [];
     return arr
       .filter((m) => m && typeof m.content === 'string' && m.content.trim())
@@ -73,8 +73,30 @@ async function extractWithOpenAI(character, text) {
         importance: clamp(typeof m.importance === 'number' ? m.importance : 0.5),
       }));
   } catch (err) {
-    logger.warn('OpenAI memory extraction failed, falling back to heuristic', { error: err.message });
+    logger.warn('DeepSeek memory extraction failed, falling back to heuristic', { error: err.message });
     return [];
+  }
+}
+
+function parseJson(raw) {
+  if (!raw) return {};
+  const text = String(raw).trim();
+  // DeepSeek may wrap the payload in markdown fences or prepend prose.
+  const fenced = text.match(/```(?:json)?\s*([\s\S]*?)```/);
+  const candidate = fenced ? fenced[1].trim() : text;
+  try {
+    return JSON.parse(candidate);
+  } catch {
+    const start = candidate.indexOf('{');
+    const end = candidate.lastIndexOf('}');
+    if (start !== -1 && end !== -1 && end > start) {
+      try {
+        return JSON.parse(candidate.slice(start, end + 1));
+      } catch {
+        return {};
+      }
+    }
+    return {};
   }
 }
 

@@ -7,7 +7,7 @@ router.get('/', (_req, res) => {
   res.json({
     providers: {
       elevenlabs: env.elevenlabs.configured,
-      openai: env.openai.configured,
+      deepseek: env.deepseek.configured,
       cloudinary: env.cloudinary.configured,
     },
     limits: {

@@ -17,7 +17,7 @@ export function Settings() {
 
   const providers = [
     { key: 'elevenlabs', label: 'ElevenLabs', desc: 'Voice cloning & real-time calling', ready: config?.providers?.elevenlabs },
-    { key: 'openai', label: 'OpenAI', desc: 'Memory extraction (optional)', ready: config?.providers?.openai },
+    { key: 'deepseek', label: 'DeepSeek', desc: 'Memory extraction (optional)', ready: config?.providers?.deepseek },
     { key: 'cloudinary', label: 'Cloudinary', desc: 'Avatar image storage (optional)', ready: config?.providers?.cloudinary },
   ];
 
