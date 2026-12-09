@@ -17,7 +17,7 @@ Build AI characters, give them cloned voices, and talk to them over real-time, l
 4. [Local setup](#local-setup)
 5. [Environment variables](#environment-variables)
 6. [Running locally](#running-locally)
-7. [Render deployment](#render-deployment)
+7. [Deployment (Render + Vercel)](#deployment-render-backend--vercel-frontend)
 8. [API overview](#api-overview)
 9. [How the real-time call works](#how-the-real-time-call-works)
 10. [Security notes](#security-notes)
@@ -149,37 +149,28 @@ cd client && npm run build && npm run start   # serves dist on PORT (default 300
 
 ---
 
-## Render deployment
+## Deployment (Render backend + Vercel frontend)
 
-The app deploys as a **single Node.js web service**: the server builds and serves the React client *and* the REST API from one origin (no CORS or `VITE_API_URL` configuration needed). The real-time voice call is WebRTC between the browser and ElevenLabs directly, so no WebSocket proxy is required.
+The app deploys as **two services**:
+- **Backend API** → Render (Node.js web service)
+- **Frontend** → Vercel (Vite static site)
 
-A `render.yaml` Blueprint is included at the repo root. You can deploy with it, or create the service manually.
+The real-time voice call is WebRTC between the browser and ElevenLabs directly (no WebSocket proxy on our backend), so the split is straightforward.
 
 ### 1. MongoDB Atlas
 
 Create a cluster and a database user, then copy the connection string.
 
-### 2. Deploy via Blueprint (recommended)
+### 2. Backend on Render
 
-1. Push this repo to GitHub/GitLab.
-2. In Render, go to **New → Blueprint** and connect the repo.
-3. Render reads `render.yaml` and creates one `voiceloom` web service.
-4. Open the service → **Environment** and set the `sync: false` secrets:
-   - `MONGODB_URI` (Atlas connection string)
-   - `ELEVENLABS_API_KEY`
-   - Optional: `DEEPSEEK_API_KEY`, `CLOUDINARY_*`
-   - `JWT_SECRET` is auto-generated for you.
-
-### 3. Deploy manually (no Blueprint)
-
-Create a **Web Service** with:
+A `render.yaml` Blueprint (backend-only) is included. Deploy with it, or create the service manually:
 
 | Setting | Value |
 | --- | --- |
-| Root Directory | (repo root) |
+| Root Directory | `server` |
 | Runtime | Node |
-| Build command | `npm install && npm install --prefix server && npm install --prefix client --include=dev && npm run build --prefix client` |
-| Start command | `npm run start --prefix server` |
+| Build command | `npm install` |
+| Start command | `npm start` |
 | Health check path | `/api/health` |
 
 Environment variables:
@@ -190,14 +181,36 @@ Environment variables:
 | `MONGODB_URI` | **yes** | MongoDB Atlas connection string |
 | `JWT_SECRET` | **yes** | Long random string |
 | `ELEVENLABS_API_KEY` | **yes** | For voice cloning + calling |
+| `CLIENT_ORIGINS` | **yes** | Your Vercel frontend URL, e.g. `https://your-app.vercel.app` |
 | `DEEPSEEK_API_KEY` | no | Memory extraction |
 | `CLOUDINARY_CLOUD_NAME` / `_API_KEY` / `_API_SECRET` | no | Avatar storage (else stored inline in MongoDB) |
 
 > `PORT` is provided automatically by Render — do not set it.
 
-### 4. Separate services (optional)
+### 3. Frontend on Vercel
 
-If you prefer two services, build the client with `VITE_API_URL` pointing at the API service and set the API's `CLIENT_ORIGINS` to the client's URL. This is not required for the recommended single-service setup.
+Import the repo into Vercel with **Root Directory = `client`**:
+
+| Setting | Value |
+| --- | --- |
+| Framework preset | Vite |
+| Root Directory | `client` |
+| Build command | `npm run build` |
+| Output directory | `dist` |
+
+Environment variables:
+
+| Variable | Required | Notes |
+| --- | --- | --- |
+| `VITE_API_URL` | **yes** | Your Render backend URL, e.g. `https://your-backend.onrender.com` |
+
+> `client/vercel.json` already configures SPA rewrites so direct URL refreshes (e.g. `/characters`) work.
+
+### 4. Wire them together
+
+1. Deploy the backend first and copy its `https://...onrender.com` URL.
+2. Set that URL as `VITE_API_URL` in Vercel (redeploy after setting it — it is baked in at build time).
+3. Set the Vercel URL (e.g. `https://your-app.vercel.app`) as `CLIENT_ORIGINS` on the Render backend.
 
 ---
 
