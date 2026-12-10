@@ -37,6 +37,42 @@ router.get(
   })
 );
 
+// Premade/shared voices available from the ElevenLabs account (no cloning needed).
+router.get(
+  '/library',
+  asyncHandler(async (req, res) => {
+    const data = await elevenlabs.listVoices();
+    const voices = (data?.voices || [])
+      .filter((v) => v.voice_id && v.category !== 'cloned')
+      .map((v) => ({
+        id: v.voice_id,
+        name: v.name || v.voice_id,
+        category: v.category || 'premade',
+        description: v.description || '',
+        previewUrl: v.preview_url || '',
+        labels: v.labels || {},
+      }));
+
+    res.json({ success: true, voices });
+  })
+);
+
+// Synthesize a preview for any ElevenLabs voice id (library or cloned).
+router.post(
+  '/preview',
+  validate({ body: z.object({ providerVoiceId: z.string().min(1), text: z.string().max(600).optional() }) }),
+  asyncHandler(async (req, res) => {
+    const { buffer, contentType } = await elevenlabs.textToSpeech(
+      req.body.providerVoiceId,
+      req.body?.text || 'Hello! This is a preview of my voice.'
+    );
+    res.set('Content-Type', contentType);
+    res.set('Content-Length', buffer.length);
+    res.set('Cache-Control', 'no-store');
+    res.send(buffer);
+  })
+);
+
 router.get(
   '/:id',
   asyncHandler(async (req, res) => {

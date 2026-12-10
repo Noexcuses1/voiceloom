@@ -17,6 +17,8 @@ import conversationRoutes from './routes/conversations.js';
 import callRoutes from './routes/calls.js';
 import dashboardRoutes from './routes/dashboard.js';
 import configRoutes from './routes/config.js';
+import groupRoutes from './routes/groups.js';
+import groupConversationRoutes from './routes/groupConversations.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -73,6 +75,8 @@ export function createApp() {
   app.use('/api/conversations', conversationRoutes);
   app.use('/api/calls', callRoutes);
   app.use('/api/dashboard', dashboardRoutes);
+  app.use('/api/groups', groupRoutes);
+  app.use('/api/group-conversations', groupConversationRoutes);
 
   // Serve the built client (single-service deployment on Render).
   if (fs.existsSync(clientDist)) {

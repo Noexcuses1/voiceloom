@@ -17,6 +17,8 @@ const characterSchema = new mongoose.Schema(
     tagline: { type: String, trim: true, maxlength: 160 },
     description: { type: String, trim: true, maxlength: 1000 },
     category: { type: String, trim: true, maxlength: 40, default: '' },
+    gender: { type: String, trim: true, maxlength: 30, default: '' },
+    relationship: { type: String, trim: true, maxlength: 60, default: '' },
 
     avatarUrl: { type: String, default: '' },
     avatarColor: { type: String, default: '' },
@@ -34,6 +36,10 @@ const characterSchema = new mongoose.Schema(
       ref: 'Voice',
       default: null,
     },
+
+    // Optional premade/shared ElevenLabs voice (no cloning required).
+    premadeVoiceId: { type: String, default: '' },
+    premadeVoiceName: { type: String, default: '' },
 
     providerAgentId: { type: String, default: '' },
     agentPromptHash: { type: String, default: '' },
@@ -76,5 +82,11 @@ characterSchema.methods.toJSON = function () {
   delete obj.__v;
   return obj;
 };
+
+// The ElevenLabs voice id that should be used when this character speaks,
+// preferring a cloned voice over an assigned premade voice.
+characterSchema.virtual('effectiveVoiceId').get(function () {
+  return this.voice?.providerVoiceId || this.premadeVoiceId || '';
+});
 
 export default mongoose.model('Character', characterSchema);

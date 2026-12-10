@@ -116,7 +116,7 @@ export async function textToSpeech(voiceId, text) {
     method: 'POST',
     body: {
       text: text || 'Hello! This is a preview of my voice.',
-      model_id: 'eleven_turbo_v2_5',
+      model_id: env.elevenlabs.ttsSynthesisModel,
       voice_settings: { stability: 0.5, similarity_boost: 0.75 },
     },
   });

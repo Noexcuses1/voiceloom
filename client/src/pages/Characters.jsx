@@ -9,7 +9,6 @@ import { FullPageLoader } from '../components/ui/Spinner';
 
 const TABS = [
   { key: 'active', label: 'Active' },
-  { key: 'family', label: 'Family' },
   { key: 'archived', label: 'Archived' },
 ];
 
@@ -22,7 +21,7 @@ export function Characters() {
   const [deleting, setDeleting] = useState(false);
 
   async function load() {
-    const q = tab === 'archived' ? 'archived=true' : tab === 'family' ? 'family=true' : 'archived=false';
+    const q = tab === 'archived' ? 'archived=true' : 'archived=false';
     const { characters } = await api(`/api/characters?${q}`);
     setCharacters(characters);
   }
@@ -112,7 +111,7 @@ export function Characters() {
       ) : (
         <EmptyState
           icon="🎭"
-          title={tab === 'archived' ? 'No archived characters' : tab === 'family' ? 'No family members yet' : 'No characters yet'}
+          title={tab === 'archived' ? 'No archived characters' : 'No characters yet'}
           description={
             tab === 'archived'
               ? 'Archived characters appear here.'

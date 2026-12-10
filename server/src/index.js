@@ -4,6 +4,8 @@ import env from './config/env.js';
 import logger from './utils/logger.js';
 import CallSession from './models/CallSession.js';
 import Conversation from './models/Conversation.js';
+import Character from './models/Character.js';
+import Group from './models/Group.js';
 
 const app = createApp();
 
@@ -31,6 +33,38 @@ async function recoverStaleSessions() {
   }
 }
 
+// One-time, idempotent migration: migrate legacy "AI Family" characters
+// (inFamily flag) into a real "My Family" group. Characters keep their
+// identity and are only referenced by the new group.
+async function migrateLegacyFamilyGroups() {
+  try {
+    const legacy = await Character.find({ inFamily: true }).lean();
+    if (!legacy.length) return;
+
+    const byOwner = new Map();
+    for (const c of legacy) {
+      const key = c.owner.toString();
+      if (!byOwner.has(key)) byOwner.set(key, []);
+      byOwner.get(key).push(c._id.toString());
+    }
+
+    for (const [ownerId, memberIds] of byOwner.entries()) {
+      const existing = await Group.findOne({ owner: ownerId, name: 'My Family' });
+      if (existing) continue;
+
+      await Group.create({
+        owner: ownerId,
+        name: 'My Family',
+        description: 'Migrated from your previous AI Family.',
+        members: memberIds,
+      });
+      logger.info(`Migrated ${memberIds.length} legacy family character(s) into "My Family" group`);
+    }
+  } catch (err) {
+    logger.warn('Legacy family group migration failed', { error: err.message });
+  }
+}
+
 async function start() {
   if (env.isProd && env.jwtSecret === 'dev-insecure-secret-change-me') {
     logger.warn('WARNING: using the default JWT_SECRET. Set a strong JWT_SECRET in production.');
@@ -39,6 +73,7 @@ async function start() {
   try {
     await connectDatabase();
     await recoverStaleSessions();
+    await migrateLegacyFamilyGroups();
   } catch (err) {
     logger.error('Failed to connect to MongoDB', err);
     process.exit(1);

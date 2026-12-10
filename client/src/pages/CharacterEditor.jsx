@@ -1,17 +1,20 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams, Link, useLocation } from 'react-router-dom';
-import { api } from '../lib/api';
+import { api, apiBlob } from '../lib/api';
 import { useToast } from '../components/ui/Toast';
 import { Avatar } from '../components/ui/Avatar';
 import { Spinner } from '../components/ui/Spinner';
+import { Modal } from '../components/ui/Modal';
 import { countWords, idOf, voiceCharId, withIds } from '../lib/utils';
-import { MAX_PERSONALITY_WORDS } from '../lib/constants';
+import { MAX_PERSONALITY_WORDS, GENDER_OPTIONS, RELATIONSHIP_GROUPS } from '../lib/constants';
 
 const EMPTY = {
   name: '',
   tagline: '',
   description: '',
   category: '',
+  gender: '',
+  relationship: '',
   avatarColor: '',
   personalityInstructions: '',
   backgroundInformation: '',
@@ -22,6 +25,8 @@ const EMPTY = {
   greeting: '',
   isFavorite: false,
   inFamily: false,
+  premadeVoiceId: '',
+  premadeVoiceName: '',
 };
 
 const FIELD_DEFS = [
@@ -35,6 +40,8 @@ const FIELD_DEFS = [
 
 const COLORS = ['#6366f1', '#8b5cf6', '#d946ef', '#ec4899', '#f43f5e', '#f59e0b', '#10b981', '#14b8a6', '#0ea5e9', '#3b82f6'];
 
+const RELATIONSHIP_OPTIONS = RELATIONSHIP_GROUPS.flatMap((g) => g.options);
+
 export function CharacterEditor() {
   const { id } = useParams();
   const isEdit = Boolean(id);
@@ -44,6 +51,8 @@ export function CharacterEditor() {
 
   const [form, setForm] = useState(() => ({ ...EMPTY, ...(location.state?.prefill || {}) }));
   const [voices, setVoices] = useState([]);
+  const [libraryVoices, setLibraryVoices] = useState([]);
+  const [showLibrary, setShowLibrary] = useState(false);
   const [loading, setLoading] = useState(isEdit);
   const [saving, setSaving] = useState(false);
   const [avatarFile, setAvatarFile] = useState(null);
@@ -52,6 +61,10 @@ export function CharacterEditor() {
   useEffect(() => {
     api('/api/voices')
       .then(({ voices }) => setVoices(withIds(voices).filter((v) => v.status === 'ready')))
+      .catch(() => {});
+
+    api('/api/voices/library')
+      .then(({ voices: lib }) => setLibraryVoices(lib || []))
       .catch(() => {});
 
     if (isEdit) {
@@ -142,6 +155,7 @@ export function CharacterEditor() {
   if (loading) return <div className="mx-auto max-w-4xl px-4 py-8"><Spinner /></div>;
 
   const currentVoiceId = form.id ? voices.find((v) => voiceCharId(v) === form.id)?.id : null;
+  const isCustomRel = Boolean(form.relationship) && !RELATIONSHIP_OPTIONS.includes(form.relationship);
 
   return (
     <div className="mx-auto max-w-4xl px-4 py-8 pb-24 md:pb-8">
@@ -167,6 +181,42 @@ export function CharacterEditor() {
               <label className="label">Category</label>
               <input className="field" value={form.category} onChange={(e) => set('category', e.target.value)} placeholder="e.g. Friend, Family, Mentor" maxLength={40} />
             </div>
+            <div>
+              <label className="label">Gender (optional)</label>
+              <select className="field" value={form.gender} onChange={(e) => set('gender', e.target.value)}>
+                <option value="">— Not specified —</option>
+                {GENDER_OPTIONS.map((g) => (
+                  <option key={g} value={g}>{g}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="label">Relationship (optional)</label>
+              <select
+                className="field"
+                value={isCustomRel ? 'custom' : form.relationship}
+                onChange={(e) => {
+                  if (e.target.value === 'custom') set('relationship', '');
+                  else set('relationship', e.target.value);
+                }}
+              >
+                <option value="">— None —</option>
+                {RELATIONSHIP_GROUPS.map((group) => (
+                  <optgroup key={group.label} label={group.label}>
+                    {group.options.map((o) => (
+                      <option key={o} value={o}>{o}</option>
+                    ))}
+                  </optgroup>
+                ))}
+                <option value="custom">Custom relationship…</option>
+              </select>
+            </div>
+            {isCustomRel && (
+              <div>
+                <label className="label">Custom relationship</label>
+                <input className="field" value={form.relationship} onChange={(e) => set('relationship', e.target.value)} placeholder="e.g. Gym buddy" maxLength={60} />
+              </div>
+            )}
             <div className="sm:col-span-2">
               <label className="label">Tagline</label>
               <input className="field" value={form.tagline} onChange={(e) => set('tagline', e.target.value)} placeholder="A short, catchy line" maxLength={160} />
@@ -182,7 +232,6 @@ export function CharacterEditor() {
           </div>
 
           <div className="mt-4 flex flex-wrap gap-3">
-            <Toggle label="Part of AI Family" checked={form.inFamily} onChange={(v) => set('inFamily', v)} />
             <Toggle label="Favourite" checked={form.isFavorite} onChange={(v) => set('isFavorite', v)} />
           </div>
         </section>
@@ -245,10 +294,29 @@ export function CharacterEditor() {
           <div className="mb-4 flex items-center justify-between">
             <div>
               <h2 className="text-base font-semibold text-white">Voice</h2>
-              <p className="text-xs text-slate-500">Assign a cloned voice to this character.</p>
+              <p className="text-xs text-slate-500">Assign a cloned or premade voice to this character.</p>
             </div>
-            <Link to="/voice-studio" className="text-sm text-brand-300 hover:text-brand-200">Open Voice Studio</Link>
+            <div className="flex items-center gap-3">
+              <button className="btn-secondary !px-3 !py-2 text-xs" onClick={() => setShowLibrary(true)}>
+                Browse premade voices
+              </button>
+              <Link to="/voice-studio" className="text-sm text-brand-300 hover:text-brand-200">Voice Studio</Link>
+            </div>
           </div>
+
+          {form.premadeVoiceId && (
+            <div className="mb-3 flex items-center gap-3 rounded-xl border border-brand-500 bg-brand-500/10 p-3">
+              <span className="text-xl">🔊</span>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-medium text-white">{form.premadeVoiceName || 'Premade voice'}</p>
+                <p className="text-xs text-slate-500">Premade voice (no cloning needed)</p>
+              </div>
+              <button className="btn-secondary !px-3 !py-1.5 text-xs" onClick={() => removePremadeVoice()}>
+                Remove
+              </button>
+            </div>
+          )}
+
           {voices.length ? (
             <div className="grid gap-3 sm:grid-cols-2">
               {voices.map((v) => {
@@ -272,9 +340,11 @@ export function CharacterEditor() {
               })}
             </div>
           ) : (
-            <p className="text-sm text-slate-500">
-              No cloned voices yet. Head to the Voice Studio to clone your first voice.
-            </p>
+            !form.premadeVoiceId && (
+              <p className="text-sm text-slate-500">
+                No cloned voices yet. Clone a voice in the Voice Studio or browse premade voices.
+              </p>
+            )
           )}
         </section>
       </div>
@@ -284,6 +354,14 @@ export function CharacterEditor() {
           {(saving || uploading) ? <Spinner className="h-4 w-4" /> : isEdit ? 'Save changes' : 'Create character'}
         </button>
       </div>
+
+      <PremadeVoiceModal
+        open={showLibrary}
+        onClose={() => setShowLibrary(false)}
+        voices={libraryVoices}
+        selectedId={form.premadeVoiceId}
+        onSelect={assignPremadeVoice}
+      />
     </div>
   );
 
@@ -294,8 +372,41 @@ export function CharacterEditor() {
     }
     try {
       await api(`/api/characters/${form.id}/voice`, { method: 'PUT', body: { voiceId: voice.id } });
-      setForm((f) => ({ ...f, voice: voice }));
+      setForm((f) => ({ ...f, voice: voice, premadeVoiceId: '', premadeVoiceName: '' }));
       toast.success(`Assigned "${voice.name}" to ${form.name}`);
+    } catch (e) {
+      toast.error(e.message);
+    }
+  }
+
+  async function assignPremadeVoice(voice) {
+    if (!form.id) {
+      toast.info('Save the character first, then assign a voice');
+      setShowLibrary(false);
+      return;
+    }
+    try {
+      await api(`/api/characters/${form.id}/premade-voice`, {
+        method: 'PUT',
+        body: { providerVoiceId: voice.id, name: voice.name },
+      });
+      setForm((f) => ({ ...f, premadeVoiceId: voice.id, premadeVoiceName: voice.name, voice: null }));
+      setShowLibrary(false);
+      toast.success(`Assigned premade voice "${voice.name}" to ${form.name}`);
+    } catch (e) {
+      toast.error(e.message);
+    }
+  }
+
+  async function removePremadeVoice() {
+    if (!form.id) {
+      setForm((f) => ({ ...f, premadeVoiceId: '', premadeVoiceName: '' }));
+      return;
+    }
+    try {
+      await api(`/api/characters/${form.id}/premade-voice`, { method: 'DELETE' });
+      setForm((f) => ({ ...f, premadeVoiceId: '', premadeVoiceName: '' }));
+      toast.success('Premade voice removed');
     } catch (e) {
       toast.error(e.message);
     }
@@ -316,6 +427,102 @@ function Toggle({ label, checked, onChange }) {
         />
       </span>
       {label}
+    </button>
+  );
+}
+
+function PremadeVoiceModal({ open, onClose, voices, selectedId, onSelect }) {
+  const toast = useToast();
+  const [query, setQuery] = useState('');
+
+  const filtered = voices.filter((v) =>
+    (v.name || '').toLowerCase().includes(query.toLowerCase())
+  );
+
+  return (
+    <Modal open={open} onClose={onClose} title="Premade voices" size="lg">
+      <p className="mb-3 text-sm text-slate-400">
+        Pick from voices available in your ElevenLabs account. No cloning required.
+      </p>
+      <input
+        className="field mb-4"
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        placeholder="Search voices…"
+      />
+
+      {voices.length === 0 ? (
+        <p className="py-6 text-center text-sm text-slate-500">
+          No premade voices found. Make sure your ElevenLabs API key is set and you have access to voice library.
+        </p>
+      ) : (
+        <div className="grid gap-2 sm:grid-cols-2">
+          {filtered.map((v) => (
+            <div
+              key={v.id}
+              className={`flex items-center gap-3 rounded-xl border p-3 transition ${
+                selectedId === v.id ? 'border-brand-500 bg-brand-500/10' : 'border-white/10 hover:border-white/20'
+              }`}
+            >
+              <span className="text-xl">🔊</span>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-medium text-white">{v.name}</p>
+                <p className="truncate text-xs text-slate-500">{v.category}</p>
+              </div>
+              <PremadeVoicePreview voice={v} toast={toast} />
+              <button
+                className="btn-secondary !px-3 !py-1.5 text-xs"
+                onClick={() => onSelect(v)}
+              >
+                {selectedId === v.id ? 'Assigned' : 'Use voice'}
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+    </Modal>
+  );
+}
+
+function PremadeVoicePreview({ voice, toast }) {
+  const [playing, setPlaying] = useState(false);
+  const audioRef = useRef(null);
+
+  useEffect(() => () => {
+    if (audioRef.current) audioRef.current.pause();
+  }, []);
+
+  async function handlePreview() {
+    if (playing) {
+      audioRef.current?.pause();
+      setPlaying(false);
+      return;
+    }
+    try {
+      setPlaying(true);
+      const url = voice.previewUrl || '';
+      let src = url;
+      if (!src) {
+        const { blob } = await apiBlob('/api/voices/preview', {
+          method: 'POST',
+          body: { providerVoiceId: voice.id, text: 'Hello! This is a preview of my voice.' },
+        });
+        src = URL.createObjectURL(blob);
+      }
+      const audio = new Audio(src);
+      audioRef.current = audio;
+      audio.onended = () => setPlaying(false);
+      audio.onerror = () => setPlaying(false);
+      audio.play();
+    } catch (e) {
+      setPlaying(false);
+      toast.error(e.message);
+    }
+  }
+
+  return (
+    <button className="btn-secondary !px-3 !py-1.5 text-xs" onClick={handlePreview}>
+      {playing ? 'Stop' : 'Preview'}
     </button>
   );
 }

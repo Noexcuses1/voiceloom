@@ -20,6 +20,8 @@ const characterCreateSchema = z.object({
   tagline: stringField(160).optional().default(''),
   description: stringField(1000).optional().default(''),
   category: stringField(40).optional().default(''),
+  gender: stringField(30).optional().default(''),
+  relationship: stringField(60).optional().default(''),
   avatarColor: stringField(30).optional().default(''),
   personalityInstructions: z.string().optional().default(''),
   backgroundInformation: z.string().optional().default(''),
@@ -41,6 +43,8 @@ const characterUpdateSchema = z.object({
   tagline: stringField(160).optional(),
   description: stringField(1000).optional(),
   category: stringField(40).optional(),
+  gender: stringField(30).optional(),
+  relationship: stringField(60).optional(),
   avatarColor: stringField(30).optional(),
   personalityInstructions: z.string().optional(),
   backgroundInformation: z.string().optional(),
@@ -146,6 +150,8 @@ router.put(
     const CORE_FIELDS = [
       'name',
       'description',
+      'gender',
+      'relationship',
       'relationshipWithUser',
       'personalityInstructions',
       'communicationStyle',
@@ -191,6 +197,8 @@ router.post(
       tagline: character.tagline,
       description: character.description,
       category: character.category,
+      gender: character.gender,
+      relationship: character.relationship,
       avatarUrl: character.avatarUrl,
       avatarColor: character.avatarColor,
       personalityInstructions: character.personalityInstructions,
@@ -264,12 +272,53 @@ router.put(
     await voice.save();
 
     character.voice = voice._id;
+    character.premadeVoiceId = '';
+    character.premadeVoiceName = '';
     character.providerAgentId = '';
     character.agentPromptHash = '';
     await character.save();
     await character.populate('voice');
 
     res.json({ success: true, character, voice });
+  })
+);
+
+router.put(
+  '/:id/premade-voice',
+  validate({
+    body: z.object({
+      providerVoiceId: z.string().min(1),
+      name: z.string().trim().max(120).optional().default(''),
+    }),
+  }),
+  asyncHandler(async (req, res) => {
+    const character = await loadOwnedCharacter(req, req.params.id);
+
+    await Voice.updateMany({ character: character._id }, { $unset: { character: 1 } });
+
+    character.voice = null;
+    character.premadeVoiceId = req.body.providerVoiceId;
+    character.premadeVoiceName = req.body.name || '';
+    character.providerAgentId = '';
+    character.agentPromptHash = '';
+    await character.save();
+    await character.populate('voice');
+
+    res.json({ success: true, character });
+  })
+);
+
+router.delete(
+  '/:id/premade-voice',
+  asyncHandler(async (req, res) => {
+    const character = await loadOwnedCharacter(req, req.params.id);
+    character.premadeVoiceId = '';
+    character.premadeVoiceName = '';
+    character.providerAgentId = '';
+    character.agentPromptHash = '';
+    await character.save();
+    await character.populate('voice');
+    res.json({ success: true, character });
   })
 );
 

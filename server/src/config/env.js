@@ -27,6 +27,9 @@ const env = {
     apiKey: process.env.ELEVENLABS_API_KEY || '',
     apiBase: (process.env.ELEVENLABS_API_BASE || 'https://api.elevenlabs.io').replace(/\/$/, ''),
     ttsModel: process.env.ELEVENLABS_TTS_MODEL || 'eleven_v3_conversational',
+    // Model used for the plain /text-to-speech endpoint (voice previews and
+    // group-conversation speech). eleven_turbo_v2_5 is low-latency and expressive.
+    ttsSynthesisModel: process.env.ELEVENLABS_TTS_SYNTHESIS_MODEL || 'eleven_turbo_v2_5',
     llm: process.env.ELEVENLABS_LLM || 'gpt-4o-mini',
   },
 
@@ -54,6 +57,12 @@ const env = {
     maxRetrievedBackgroundChars: 6000, // background chunks injected via retrieval
     maxRecentMessages: 12,
     maxMemories: 8,
+  },
+
+  group: {
+    maxTurns: 4, // max character replies per user message in a group conversation
+    maxReplyChars: 500, // cap on a single generated character reply
+    maxTranscriptMessages: 40, // how much shared history the orchestrator sees
   },
 };
 

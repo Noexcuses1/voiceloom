@@ -36,7 +36,8 @@ export function CharacterCard({ character, onArchive, onDuplicate, onFavorite, o
 
       <div className="mt-3 flex flex-wrap gap-2">
         {character.voice && <span className="chip">🎙️ {character.voice.name || 'Voiced'}</span>}
-        {character.inFamily && <span className="chip">Family</span>}
+        {!character.voice && character.premadeVoiceName && <span className="chip">🔊 {character.premadeVoiceName}</span>}
+        {character.relationship && <span className="chip">{character.relationship}</span>}
         {character.isFavorite && <span className="chip">★ Favourite</span>}
       </div>
 

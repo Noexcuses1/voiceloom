@@ -10,7 +10,9 @@ import { AuthPage } from './pages/auth/AuthPage';
 import { Dashboard } from './pages/Dashboard';
 import { Characters } from './pages/Characters';
 import { CharacterEditor } from './pages/CharacterEditor';
-import { Family } from './pages/Family';
+import { Groups } from './pages/Groups';
+import { GroupDetail } from './pages/GroupDetail';
+import { GroupConversation } from './pages/GroupConversation';
 import { VoiceStudio } from './pages/VoiceStudio';
 import { CallHistory } from './pages/CallHistory';
 import { Memories } from './pages/Memories';
@@ -81,7 +83,10 @@ export default function App() {
           <Route path="/characters" element={<Characters />} />
           <Route path="/characters/new" element={<CharacterEditor />} />
           <Route path="/characters/:id/edit" element={<CharacterEditor />} />
-          <Route path="/family" element={<Family />} />
+          <Route path="/groups" element={<Groups />} />
+          <Route path="/groups/:id" element={<GroupDetail />} />
+          <Route path="/groups/:id/conversation/:conversationId" element={<GroupConversation />} />
+          <Route path="/family" element={<Navigate to="/groups" replace />} />
           <Route path="/voice-studio" element={<VoiceStudio />} />
           <Route path="/call-history" element={<CallHistory />} />
           <Route path="/memories" element={<Memories />} />

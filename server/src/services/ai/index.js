@@ -43,7 +43,7 @@ function buildAgentConfig(character, corePrompt) {
       },
       tts: {
         model_id: env.elevenlabs.ttsModel,
-        voice_id: character.voice?.providerVoiceId || '',
+        voice_id: character.voice?.providerVoiceId || character.premadeVoiceId || '',
         agent_output_audio_format: 'pcm_24000',
         stability: 0.5,
         similarity_boost: 0.75,
@@ -83,7 +83,7 @@ function buildAgentConfig(character, corePrompt) {
  */
 export async function ensureAgent(character) {
   const corePrompt = buildCorePrompt(character);
-  const voiceId = character.voice?.providerVoiceId || 'novoice';
+  const voiceId = character.voice?.providerVoiceId || character.premadeVoiceId || 'novoice';
   const hash = hashPrompt(`${corePrompt}||voice:${voiceId}`);
 
   if (character.providerAgentId && character.agentPromptHash === hash) {
@@ -112,10 +112,10 @@ export async function prepareRealtimeCall(character, { userId, conversationId = 
     );
   }
 
-  if (!character.voice?.providerVoiceId) {
+  if (!character.voice?.providerVoiceId && !character.premadeVoiceId) {
     throw new AppError(
       400,
-      'This character has no cloned voice yet. Create a voice in the Voice Studio before calling.',
+      'This character has no voice yet. Assign a cloned or premade voice before calling.',
       { code: 'VOICE_REQUIRED' }
     );
   }

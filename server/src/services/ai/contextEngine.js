@@ -54,8 +54,10 @@ function splitIntoChunks(text, maxChars = 1400) {
 export function buildCorePrompt(character) {
   const lines = [];
   lines.push(`You are ${character.name}.`);
+  if (character.gender) lines.push(`Gender: ${character.gender}`);
+  if (character.relationship) lines.push(`Relationship with the user: ${character.relationship}`);
   if (character.description) lines.push(`Description: ${character.description}`);
-  if (character.relationshipWithUser) lines.push(`Relationship with the user: ${character.relationshipWithUser}`);
+  if (character.relationshipWithUser) lines.push(`Relationship details: ${character.relationshipWithUser}`);
   if (character.personalityInstructions) lines.push(`## Personality\n${character.personalityInstructions}`);
   if (character.communicationStyle) lines.push(`## Communication Style\n${character.communicationStyle}`);
   if (character.emotionalCharacteristics) lines.push(`## Emotional Characteristics\n${character.emotionalCharacteristics}`);
