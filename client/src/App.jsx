@@ -17,8 +17,12 @@ import { VoiceStudio } from './pages/VoiceStudio';
 import { CallHistory } from './pages/CallHistory';
 import { Memories } from './pages/Memories';
 import { Settings } from './pages/Settings';
+import { ErrorBoundary, CallRecovery } from './components/ErrorBoundary';
 
-const CallScreen = lazy(() => import('./pages/call/CallScreen'));
+// CallScreen is a named export; map it to the default export React.lazy expects.
+const CallScreen = lazy(() =>
+  import('./pages/call/CallScreen').then((m) => ({ default: m.CallScreen }))
+);
 
 export default function App() {
   const { token, bootstrapped, bootstrap } = useAuthStore();
@@ -97,9 +101,11 @@ export default function App() {
           path="/call/:characterId"
           element={
             token ? (
-              <Suspense fallback={<div className="flex h-screen items-center justify-center"><FullPageLoader label="Preparing call…" /></div>}>
-                <CallScreen />
-              </Suspense>
+              <ErrorBoundary renderFallback={({ error, reset }) => <CallRecovery error={error} reset={reset} />}>
+                <Suspense fallback={<div className="flex h-screen items-center justify-center"><FullPageLoader label="Preparing call…" /></div>}>
+                  <CallScreen />
+                </Suspense>
+              </ErrorBoundary>
             ) : (
               <Navigate to="/login" replace />
             )
