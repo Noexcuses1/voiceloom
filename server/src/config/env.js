@@ -5,6 +5,20 @@ const toBool = (v, dflt = false) => {
   return ['1', 'true', 'yes', 'on'].includes(String(v).toLowerCase());
 };
 
+// ElevenLabs `conversation_config.turn.turn_timeout` accepts -1 (no timeout) or
+// an integer between 1 and 300 seconds. Anything else is rejected by the API,
+// so coerce invalid/out-of-range values back to a safe default of 120s.
+const DEFAULT_TURN_TIMEOUT_SEC = 120;
+
+function parseTurnTimeout(raw) {
+  if (raw === undefined || raw === null || raw === '') return DEFAULT_TURN_TIMEOUT_SEC;
+  const n = Number(raw);
+  if (!Number.isFinite(n)) return DEFAULT_TURN_TIMEOUT_SEC;
+  if (n === -1) return -1;
+  if (!Number.isInteger(n) || n < 1 || n > 300) return DEFAULT_TURN_TIMEOUT_SEC;
+  return n;
+}
+
 const env = {
   nodeEnv: process.env.NODE_ENV || 'development',
   isProd: process.env.NODE_ENV === 'production',
@@ -31,6 +45,8 @@ const env = {
     // group-conversation speech). eleven_turbo_v2_5 is low-latency and expressive.
     ttsSynthesisModel: process.env.ELEVENLABS_TTS_SYNTHESIS_MODEL || 'eleven_turbo_v2_5',
     llm: process.env.ELEVENLABS_LLM || 'gpt-4o-mini',
+    // Seconds before the agent re-engages a silent user. Valid: -1 or 1..300.
+    turnTimeoutSec: parseTurnTimeout(process.env.ELEVENLABS_TURN_TIMEOUT_SEC),
   },
 
   deepseek: {

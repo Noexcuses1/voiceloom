@@ -124,6 +124,7 @@ npm run dev
 | `ELEVENLABS_API_BASE` | no | API base (default `https://api.elevenlabs.io`) |
 | `ELEVENLABS_TTS_MODEL` | no | Call TTS model (default `eleven_v3_conversational`) |
 | `ELEVENLABS_LLM` | no | Call LLM (default `gpt-4o-mini`) |
+| `ELEVENLABS_TURN_TIMEOUT_SEC` | no | Turn timeout in seconds; `-1` or `1`–`300` (default `120`) |
 | `DEEPSEEK_API_KEY` | no | Memory extraction (optional) |
 | `CLOUDINARY_CLOUD_NAME` / `_API_KEY` / `_API_SECRET` | no | Avatar storage (optional) |
 

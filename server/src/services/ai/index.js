@@ -55,7 +55,7 @@ function buildAgentConfig(character, corePrompt) {
       },
       tts,
       turn: {
-        turn_timeout: 0.7,
+        turn_timeout: env.elevenlabs.turnTimeoutSec,
         turn_eagerness: 'normal',
         speculative_turn: true,
       },
