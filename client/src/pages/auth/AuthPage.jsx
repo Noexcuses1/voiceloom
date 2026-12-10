@@ -12,11 +12,13 @@ export function AuthPage({ mode }) {
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [error, setError] = useState('');
+  const [usernameTaken, setUsernameTaken] = useState(false);
   const [loading, setLoading] = useState(false);
 
   async function handleSubmit(e) {
     e.preventDefault();
     setError('');
+    setUsernameTaken(false);
 
     if (!isLogin && password !== confirm) {
       setError('Passwords do not match');
@@ -29,7 +31,14 @@ export function AuthPage({ mode }) {
       else await register(username, password);
       navigate('/dashboard');
     } catch (err) {
-      setError(err.message || 'Something went wrong');
+      if (err?.status === 409) {
+        setUsernameTaken(true);
+        setError('This username is already taken.');
+      } else if (err?.status === 401) {
+        setError('Invalid username or password.');
+      } else {
+        setError(err?.message || 'Something went wrong. Please try again.');
+      }
     } finally {
       setLoading(false);
     }
@@ -101,6 +110,15 @@ export function AuthPage({ mode }) {
             {error && (
               <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2.5 text-sm text-rose-200">
                 {error}
+                {usernameTaken && !isLogin && (
+                  <button
+                    type="button"
+                    onClick={() => navigate('/login')}
+                    className="mt-2 block font-medium text-brand-300 underline-offset-2 hover:text-brand-200 hover:underline"
+                  >
+                    Log in instead
+                  </button>
+                )}
               </div>
             )}
 

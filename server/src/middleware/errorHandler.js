@@ -21,9 +21,13 @@ export function errorHandler(err, _req, res, _next) {
     message = 'Invalid identifier';
   }
 
-  if (err.code === 11000) {
+  // A genuine MongoDB duplicate-key conflict (error 11000) is the only error
+  // that should map to 409. Surface which field conflicted so the client can
+  // show a helpful message instead of a generic one.
+  if (err.name === 'MongoServerError' && err.code === 11000) {
     status = 409;
-    message = 'Duplicate value for a unique field';
+    const field = Object.keys(err.keyPattern || err.keyValue || {})[0];
+    message = field === 'username' ? 'Username is already taken' : 'Duplicate value for a unique field';
   }
 
   if (err.name === 'MulterError') {
@@ -33,6 +37,8 @@ export function errorHandler(err, _req, res, _next) {
 
   if (status >= 500) {
     logger.error('Unhandled error', err);
+  } else {
+    logger.warn(`Request error (${status})`, { message, details: err.details });
   }
 
   res.status(status).json({
