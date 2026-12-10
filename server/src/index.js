@@ -6,6 +6,8 @@ import CallSession from './models/CallSession.js';
 import Conversation from './models/Conversation.js';
 import Character from './models/Character.js';
 import Group from './models/Group.js';
+import { findStaleUniqueIndexes } from './services/authDiagnostics.js';
+import mongoose from 'mongoose';
 
 const app = createApp();
 
@@ -65,6 +67,24 @@ async function migrateLegacyFamilyGroups() {
   }
 }
 
+// Detect a stale/incorrect unique index on the `users` collection (the classic
+// cause of "every username is already taken"). Non-fatal: logs a loud error and
+// points the operator at the diagnostic script.
+async function checkUserIndexes() {
+  try {
+    const indexes = await mongoose.connection.db.collection('users').indexes();
+    const stale = findStaleUniqueIndexes(indexes);
+    if (stale.length) {
+      logger.error('STALE UNIQUE INDEX DETECTED on users collection — registration will fail with 409', {
+        indexes: stale.map((i) => ({ name: i.name, key: i.key })),
+        hint: 'Run `node scripts/diag-auth.js --fix` on the server to drop it.',
+      });
+    }
+  } catch (err) {
+    logger.warn('Failed to inspect user indexes', { error: err.message });
+  }
+}
+
 async function start() {
   if (env.isProd && env.jwtSecret === 'dev-insecure-secret-change-me') {
     logger.warn('WARNING: using the default JWT_SECRET. Set a strong JWT_SECRET in production.');
@@ -74,6 +94,7 @@ async function start() {
     await connectDatabase();
     await recoverStaleSessions();
     await migrateLegacyFamilyGroups();
+    await checkUserIndexes();
   } catch (err) {
     logger.error('Failed to connect to MongoDB', err);
     process.exit(1);
