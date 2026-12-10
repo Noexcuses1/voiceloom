@@ -24,7 +24,7 @@ const env = {
   isProd: process.env.NODE_ENV === 'production',
   port: parseInt(process.env.PORT, 10) || 4000,
 
-  mongoUri: process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/ai_characters',
+  mongoUri: process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/voiceloom_dev',
 
   jwtSecret: process.env.JWT_SECRET || 'dev-insecure-secret-change-me',
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || '7d',

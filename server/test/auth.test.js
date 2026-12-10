@@ -6,6 +6,9 @@ import { createApp } from '../src/app.js';
 
 // Control index creation explicitly so the tests are deterministic.
 mongoose.set('autoIndex', false);
+// Fail fast (instead of buffering) when the connection drops, so the
+// database-failure test exercises a real error path quickly.
+mongoose.set('bufferCommands', false);
 
 let mongod;
 let server;
@@ -141,6 +144,23 @@ test('authenticated /me returns the user', async () => {
   assert.equal(data.user.username, 'alice');
 });
 
+test('missing or invalid required fields return 400', async () => {
+  const missingUsername = await post('/api/auth/register', { password: 'supersecret1' });
+  assert.equal(missingUsername.status, 400);
+
+  const missingPassword = await post('/api/auth/register', { username: 'alice' });
+  assert.equal(missingPassword.status, 400);
+
+  const shortPassword = await post('/api/auth/register', { username: 'alice', password: 'short' });
+  assert.equal(shortPassword.status, 400);
+
+  const shortUsername = await post('/api/auth/register', { username: 'ab', password: 'supersecret1' });
+  assert.equal(shortUsername.status, 400);
+
+  const invalidUsername = await post('/api/auth/register', { username: 'has space', password: 'supersecret1' });
+  assert.equal(invalidUsername.status, 400);
+});
+
 test('a stale unique index on another field is reported as 503, not 409', async () => {
   // First user registers fine (collection empty).
   await post('/api/auth/register', { username: 'carol', password: 'supersecret1' });
@@ -162,4 +182,17 @@ test('a stale unique index on another field is reported as 503, not 409', async 
   const ok = await post('/api/auth/register', { username: 'dave', password: 'supersecret2' });
   assert.equal(ok.status, 201);
   assert.equal(ok.data.user.username, 'dave');
+});
+
+test('a database connection failure is reported as 500, not 409 or 401', async () => {
+  await mongoose.disconnect();
+  try {
+    const reg = await post('/api/auth/register', { username: 'eve', password: 'supersecret1' });
+    assert.equal(reg.status, 500);
+
+    const login = await post('/api/auth/login', { username: 'eve', password: 'supersecret1' });
+    assert.equal(login.status, 500);
+  } finally {
+    await mongoose.connect(mongod.getUri());
+  }
 });
