@@ -25,7 +25,19 @@ function formatRecent(messages) {
  * Build the agent config payload for ElevenLabs conversational AI.
  */
 function buildAgentConfig(character, corePrompt) {
-  const config = {
+  const tts = {
+    model_id: env.elevenlabs.ttsModel,
+    agent_output_audio_format: 'pcm_24000',
+    stability: 0.5,
+    similarity_boost: 0.75,
+  };
+
+  // Prefer the character's cloned voice, then a premade/shared voice. Omit the
+  // field entirely (ElevenLabs default voice) only when the character has none.
+  const voiceId = character.voice?.providerVoiceId || character.premadeVoiceId || '';
+  if (voiceId) tts.voice_id = voiceId;
+
+  return {
     name: `${character.name} — AI Character Platform (${character._id.toString()})`,
     conversation_config: {
       agent: {
@@ -41,13 +53,7 @@ function buildAgentConfig(character, corePrompt) {
         provider: 'elevenlabs',
         user_input_audio_format: 'pcm_16000',
       },
-      tts: {
-        model_id: env.elevenlabs.ttsModel,
-        voice_id: character.voice?.providerVoiceId || character.premadeVoiceId || '',
-        agent_output_audio_format: 'pcm_24000',
-        stability: 0.5,
-        similarity_boost: 0.75,
-      },
+      tts,
       turn: {
         turn_timeout: 0.7,
         turn_eagerness: 'normal',
@@ -69,12 +75,6 @@ function buildAgentConfig(character, corePrompt) {
       privacy: { record_voice: false, delete_transcript_and_pii: true },
     },
   };
-
-  if (!character.voice?.providerVoiceId) {
-    delete config.conversation_config.tts.voice_id;
-  }
-
-  return config;
 }
 
 /**
@@ -82,7 +82,14 @@ function buildAgentConfig(character, corePrompt) {
  * Returns the agent id. Regenerates the agent when the core prompt changes.
  */
 export async function ensureAgent(character) {
-  const corePrompt = buildCorePrompt(character);
+  // Cap the system prompt so an extremely long personality document cannot
+  // exceed ElevenLabs' prompt limits and fail agent creation.
+  const rawPrompt = buildCorePrompt(character);
+  const corePrompt =
+    rawPrompt.length > env.context.maxCorePromptChars
+      ? rawPrompt.slice(0, env.context.maxCorePromptChars)
+      : rawPrompt;
+
   const voiceId = character.voice?.providerVoiceId || character.premadeVoiceId || 'novoice';
   const hash = hashPrompt(`${corePrompt}||voice:${voiceId}`);
 

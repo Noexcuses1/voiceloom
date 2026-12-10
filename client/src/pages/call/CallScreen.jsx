@@ -50,11 +50,20 @@ export function CallScreen() {
   const finalize = useCallback(
     async (status) => {
       if (!callRef.current || callRef.current.finalized) return;
-      callRef.current.finalized = true;
 
+      const { callSessionId } = callRef.current;
+      // Only finalize calls that were actually created on the backend. A failed
+      // startup never gets a session id, so there is nothing to end.
+      if (!callSessionId) {
+        callRef.current.finalized = true;
+        clearInterval(timerRef.current);
+        return;
+      }
+
+      callRef.current.finalized = true;
       clearInterval(timerRef.current);
 
-      const { callSessionId, conversationId } = callRef.current;
+      const { conversationId } = callRef.current;
       const durationSeconds = (Date.now() - startedAtRef.current) / 1000;
       const transcript = transcriptRef.current;
 
@@ -136,6 +145,9 @@ export function CallScreen() {
 
   const startCall = useCallback(
     async (id) => {
+      // Guard against duplicate/concurrent start requests.
+      if (callRef.current?.starting) return;
+
       setPhase('preparing');
       setError('');
       setTranscript([]);
@@ -143,10 +155,15 @@ export function CallScreen() {
       setDuration(0);
       setPaused(false);
       setMuted(false);
-      callRef.current = { characterId: id, finalized: false };
+      callRef.current = { characterId: id, finalized: false, starting: true };
 
       try {
         const res = await api('/api/calls/start', { method: 'POST', body: { characterId: id } });
+
+        if (!res?.callSessionId || !res?.conversationToken) {
+          throw new Error('The server did not return a valid call session.');
+        }
+
         callRef.current.callSessionId = res.callSessionId;
         callRef.current.conversationId = res.conversationId;
         setCharacter(res.character);
@@ -155,6 +172,8 @@ export function CallScreen() {
         console.error('Call start failed', err);
         setError(err.message || 'Unable to start call');
         setPhase('error');
+      } finally {
+        if (callRef.current) callRef.current.starting = false;
       }
     },
     [connect]
@@ -182,9 +201,13 @@ export function CallScreen() {
 
     return () => {
       clearInterval(timerRef.current);
-      if (conversationRef.current) {
-        conversationRef.current.endSession().catch(() => {});
+      const conversation = conversationRef.current;
+      conversationRef.current = null;
+      if (conversation) {
+        conversation.endSession().catch(() => {});
       }
+      // Only finalize if a real call session was created; finalize is a no-op
+      // otherwise and will never issue a request to /api/calls/undefined/end.
       if (callRef.current && !callRef.current.finalized) {
         finalize('aborted');
       }
