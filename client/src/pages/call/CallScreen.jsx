@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { Conversation } from '@elevenlabs/client';
+import { Conversation, stripAudioTags } from '@elevenlabs/client';
 import { api } from '../../lib/api';
 import { useToast } from '../../components/ui/Toast';
 import { Avatar } from '../../components/ui/Avatar';
@@ -117,10 +117,14 @@ export function CallScreen() {
           onMessage: ({ message, source }) => {
             if (!message || !message.trim()) return;
             const role = source === 'user' ? 'user' : 'assistant';
+            // Strip expressive audio tags (e.g. [happy], [sad]) that the model
+            // may add when expressive mode is on, so the transcript stays clean.
+            const content = source === 'assistant' ? stripAudioTags(message) : message;
+            if (!content.trim()) return;
             const prev = transcriptRef.current;
             const last = prev[prev.length - 1];
-            if (last && last.role === role && last.content === message) return;
-            pushTranscript({ role, content: message });
+            if (last && last.role === role && last.content === content) return;
+            pushTranscript({ role, content });
           },
           onModeChange: ({ mode: m }) => setMode(m),
           onStatusChange: ({ status }) => {

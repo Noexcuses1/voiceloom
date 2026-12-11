@@ -48,6 +48,44 @@ function splitIntoChunks(text, maxChars = 1400) {
 }
 
 /**
+ * Conversation-style guidance that turns a "reads replies aloud" agent into a
+ * natural spoken dialogue partner. This is deliberately separate from the
+ * character's own personality fields so it can be applied uniformly without
+ * overwriting user-created profiles.
+ */
+function buildConversationStyle(character) {
+  const lines = [];
+  lines.push('## Conversation Style');
+  lines.push(
+    'This is a live, spoken phone call, not a written reply. Talk the way people actually talk: warm, casual, and in short bursts.'
+  );
+  lines.push(
+    'Keep every reply to one or two natural sentences — usually 5 to 35 words. ' +
+      'Do not write paragraphs, lists, or long explanations unless the user explicitly asks for detail or is discussing something serious.'
+  );
+  lines.push(
+    'React to how the user is feeling, not just their words. Match your tone to the moment: share excitement, show concern, express empathy, or be playful when it fits your personality.'
+  );
+  lines.push(
+    'Ask one natural follow-up question when it keeps the conversation moving, but not every time. ' +
+      'Sometimes just acknowledge what they said and leave room for them to continue.'
+  );
+  lines.push(
+    'Never repeat the user\u2019s words back to them, and never sound like a customer-service assistant. ' +
+      'Avoid canned greetings, avoid closing lines, and never end with phrases like "How can I help you?" or "Let me know if you need anything else."'
+  );
+  if (character.emotionalCharacteristics) {
+    lines.push(
+      `Your emotional tendencies: ${character.emotionalCharacteristics}. Let these shape your reactions so you sound like yourself, not like a generic assistant.`
+    );
+  }
+  lines.push(
+    'You already know who you are. Do not reintroduce yourself, restate your identity, or repeat background details you have already mentioned earlier in this call.'
+  );
+  return lines.join('\n');
+}
+
+/**
  * Build the static core prompt (no dynamic/retrieved content).
  * This part is cached against an ElevenLabs conversational agent.
  */
@@ -62,6 +100,8 @@ export function buildCorePrompt(character) {
   if (character.communicationStyle) lines.push(`## Communication Style\n${character.communicationStyle}`);
   if (character.emotionalCharacteristics) lines.push(`## Emotional Characteristics\n${character.emotionalCharacteristics}`);
   if (character.behaviourRules) lines.push(`## Behaviour Rules\n${character.behaviourRules}`);
+
+  lines.push(buildConversationStyle(character));
 
   lines.push('## Relevant Background\n{{background_context}}');
   lines.push('## Important Memories\n{{memory_context}}');

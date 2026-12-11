@@ -22,11 +22,31 @@ function formatRecent(messages) {
 }
 
 /**
- * Build the agent config payload for ElevenLabs conversational AI.
+ * Emotion tags offered to the ElevenLabs conversational TTS model when
+ * `expressive_mode` is enabled. These map the character's emotional intent onto
+ * spoken delivery (elevated pitch, warmth, concern, etc.) without being injected
+ * into every sentence — the model chooses when a tag genuinely fits.
  */
-function buildAgentConfig(character, corePrompt) {
+export const SUGGESTED_AUDIO_TAGS = [
+  { tag: 'happy', description: 'cheerful, positive, or celebrating' },
+  { tag: 'excited', description: 'enthusiastic or reacting to good news' },
+  { tag: 'curious', description: 'interested or asking a question' },
+  { tag: 'concerned', description: 'worried or checking in on the user' },
+  { tag: 'empathetic', description: 'comforting or validating the user' },
+  { tag: 'sad', description: 'sharing sadness or bad news' },
+  { tag: 'surprised', description: 'reacting to unexpected news' },
+  { tag: 'playful', description: 'joking or light-hearted' },
+  { tag: 'frustrated', description: 'sharing a relatable frustration' },
+  { tag: 'affectionate', description: 'showing warmth to someone close' },
+];
+
+/**
+ * Build the conversational TTS configuration. Expressive mode (audio tags) is
+ * only supported by the ElevenLabs v3 family, so it is enabled conditionally.
+ */
+export function buildTtsConfig(ttsModel, voiceId) {
   const tts = {
-    model_id: env.elevenlabs.ttsModel,
+    model_id: ttsModel,
     agent_output_audio_format: 'pcm_24000',
     stability: 0.5,
     similarity_boost: 0.75,
@@ -34,18 +54,58 @@ function buildAgentConfig(character, corePrompt) {
 
   // Prefer the character's cloned voice, then a premade/shared voice. Omit the
   // field entirely (ElevenLabs default voice) only when the character has none.
-  const voiceId = character.voice?.providerVoiceId || character.premadeVoiceId || '';
   if (voiceId) tts.voice_id = voiceId;
+
+  if (/eleven_v3/.test(ttsModel)) {
+    tts.expressive_mode = true;
+    tts.suggested_audio_tags = SUGGESTED_AUDIO_TAGS;
+  }
+
+  return tts;
+}
+
+/**
+ * Build the agent's LLM prompt config. When `llmCustomUrl` is configured the
+ * character's brain is routed through ElevenLabs' custom-LLM support (pointed at
+ * DeepSeek's OpenAI-compatible endpoint); otherwise a hosted ElevenLabs model is
+ * used. `max_tokens` is a hard ceiling that prevents paragraph-length responses.
+ */
+export function buildPromptConfig(corePrompt, llmEnv) {
+  const prompt = {
+    prompt: corePrompt,
+    llm: llmEnv.llm,
+    temperature: 0.75,
+    max_tokens: llmEnv.llmMaxTokens,
+  };
+
+  if (llmEnv.llmCustomUrl) {
+    prompt.llm = 'custom-llm';
+    prompt.custom_llm = {
+      url: llmEnv.llmCustomUrl,
+      model_id: llmEnv.llmCustomModel || 'deepseek-chat',
+      api_type: 'chat_completions',
+    };
+    if (llmEnv.llmCustomApiKeySecretId) {
+      prompt.custom_llm.api_key = { secret_id: llmEnv.llmCustomApiKeySecretId };
+    } else if (llmEnv.llmCustomApiKeyEnvVarLabel) {
+      prompt.custom_llm.api_key = { env_var_label: llmEnv.llmCustomApiKeyEnvVarLabel };
+    }
+  }
+
+  return prompt;
+}
+
+/**
+ * Build the agent config payload for ElevenLabs conversational AI.
+ */
+export function buildAgentConfig(character, corePrompt) {
+  const voiceId = character.voice?.providerVoiceId || character.premadeVoiceId || '';
 
   return {
     name: `${character.name} — AI Character Platform (${character._id.toString()})`,
     conversation_config: {
       agent: {
-        prompt: {
-          prompt: corePrompt,
-          llm: env.elevenlabs.llm,
-          temperature: 0.75,
-        },
+        prompt: buildPromptConfig(corePrompt, env.elevenlabs),
         first_message: character.greeting || '',
         language: 'en',
       },
@@ -53,7 +113,7 @@ function buildAgentConfig(character, corePrompt) {
         provider: 'elevenlabs',
         user_input_audio_format: 'pcm_16000',
       },
-      tts,
+      tts: buildTtsConfig(env.elevenlabs.ttsModel, voiceId),
       turn: {
         turn_timeout: env.elevenlabs.turnTimeoutSec,
         turn_eagerness: 'normal',
@@ -90,14 +150,16 @@ export async function ensureAgent(character) {
       ? rawPrompt.slice(0, env.context.maxCorePromptChars)
       : rawPrompt;
 
-  const voiceId = character.voice?.providerVoiceId || character.premadeVoiceId || 'novoice';
-  const hash = hashPrompt(`${corePrompt}||voice:${voiceId}`);
+  const agentConfig = buildAgentConfig(character, corePrompt);
+  // Hash the full agent config (prompt, LLM, TTS, turn, voice) so that any
+  // behaviour change — not just the prompt text — triggers agent regeneration.
+  const hash = hashPrompt(JSON.stringify(agentConfig));
 
   if (character.providerAgentId && character.agentPromptHash === hash) {
     return character.providerAgentId;
   }
 
-  const agentId = await elevenlabs.createAgent(buildAgentConfig(character, corePrompt));
+  const agentId = await elevenlabs.createAgent(agentConfig);
 
   character.providerAgentId = agentId;
   character.agentPromptHash = hash;

@@ -19,6 +19,15 @@ function parseTurnTimeout(raw) {
   return n;
 }
 
+const DEFAULT_LLM_MAX_TOKENS = 250;
+
+function parseMaxTokens(raw) {
+  if (raw === undefined || raw === null || raw === '') return DEFAULT_LLM_MAX_TOKENS;
+  const n = Number(raw);
+  if (!Number.isFinite(n)) return DEFAULT_LLM_MAX_TOKENS;
+  return n;
+}
+
 const env = {
   nodeEnv: process.env.NODE_ENV || 'development',
   isProd: process.env.NODE_ENV === 'production',
@@ -45,6 +54,19 @@ const env = {
     // group-conversation speech). eleven_turbo_v2_5 is low-latency and expressive.
     ttsSynthesisModel: process.env.ELEVENLABS_TTS_SYNTHESIS_MODEL || 'eleven_turbo_v2_5',
     llm: process.env.ELEVENLABS_LLM || 'gpt-4o-mini',
+    // Hard ceiling on the number of tokens the conversational LLM may predict,
+    // preventing paragraph-length spoken responses. Set to -1 or 0 to disable
+    // the cap (ElevenLabs treats non-positive values as "no limit").
+    llmMaxTokens: parseMaxTokens(process.env.ELEVENLABS_LLM_MAX_TOKENS),
+    // Optional: route the character's brain through a custom (BYO) LLM instead
+    // of a hosted ElevenLabs model. Point `url` at an OpenAI-compatible
+    // chat/completions endpoint (e.g. DeepSeek) and reference the API key via an
+    // ElevenLabs workspace secret id or environment-variable label. The key is
+    // never placed in the agent config or frontend code.
+    llmCustomUrl: process.env.ELEVENLABS_LLM_CUSTOM_URL || '',
+    llmCustomModel: process.env.ELEVENLABS_LLM_CUSTOM_MODEL || 'deepseek-chat',
+    llmCustomApiKeySecretId: process.env.ELEVENLABS_LLM_CUSTOM_API_KEY_SECRET_ID || '',
+    llmCustomApiKeyEnvVarLabel: process.env.ELEVENLABS_LLM_CUSTOM_API_KEY_ENV_VAR_LABEL || '',
     // Seconds before the agent re-engages a silent user. Valid: -1 or 1..300.
     turnTimeoutSec: parseTurnTimeout(process.env.ELEVENLABS_TURN_TIMEOUT_SEC),
   },
