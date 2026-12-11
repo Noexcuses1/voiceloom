@@ -9,8 +9,15 @@ import { Spinner } from '../../components/ui/Spinner';
 import { WakeScreen } from '../../components/WakeScreen';
 import { checkServerHealth } from '../../lib/serverWake';
 import { formatDuration } from '../../lib/utils';
+import {
+  detectMicrophoneSupport,
+  mapMediaError,
+  requestMicrophonePermission,
+  stopStreamTracks,
+} from '../../lib/mediaAccess';
 
 const STATUS_LABEL = {
+  idle: 'Ready',
   preparing: 'Preparing…',
   connecting: 'Connecting…',
   connected: 'Connected',
@@ -24,7 +31,7 @@ export function CallScreen() {
   const navigate = useNavigate();
   const toast = useToast();
 
-  const [phase, setPhase] = useState('preparing');
+  const [phase, setPhase] = useState('idle');
   const [mode, setMode] = useState('listening');
   const [muted, setMuted] = useState(false);
   const [paused, setPaused] = useState(false);
@@ -41,6 +48,7 @@ export function CallScreen() {
   const startedAtRef = useRef(0);
   const timerRef = useRef(null);
   const transcriptRef = useRef([]);
+  const startingRef = useRef(false);
 
   const pushTranscript = useCallback((entry) => {
     transcriptRef.current = [...transcriptRef.current, entry];
@@ -135,7 +143,10 @@ export function CallScreen() {
         startTimer();
       } catch (err) {
         console.error('Failed to start session', err);
-        setError(err.message || 'Unable to start the call. Check your microphone permissions.');
+        const friendly = mapMediaError(err);
+        setError(
+          friendly?.message || 'Unable to start the call. Check your microphone permissions.'
+        );
         setPhase('error');
         finalize('aborted');
       }
@@ -170,7 +181,8 @@ export function CallScreen() {
         await connect(res.conversationToken, res.dynamicVariables);
       } catch (err) {
         console.error('Call start failed', err);
-        setError(err.message || 'Unable to start call');
+        const friendly = mapMediaError(err);
+        setError(friendly?.message || 'Unable to start call');
         setPhase('error');
       } finally {
         if (callRef.current) callRef.current.starting = false;
@@ -178,6 +190,44 @@ export function CallScreen() {
     },
     [connect]
   );
+
+  // Start the call only after an explicit user gesture. On iOS Safari the
+  // microphone permission prompt (and audio unlock) must happen within a user
+  // gesture; auto-starting from an effect meant the gesture had already expired
+  // by the time `getUserMedia` ran, so Safari never showed the prompt.
+  async function handleStart() {
+    if (startingRef.current || callRef.current?.starting) return;
+    startingRef.current = true;
+
+    try {
+      setError('');
+
+      const support = detectMicrophoneSupport();
+      if (!support.ok) {
+        setPhase('error');
+        setError(support.message);
+        return;
+      }
+
+      // Request permission now, inside the tap handler, so the prompt can show.
+      // The probe stream is released immediately — the granted permission persists
+      // for the session and lets the ElevenLabs client request the mic again.
+      let probe = null;
+      try {
+        probe = await requestMicrophonePermission();
+      } catch (err) {
+        setPhase('error');
+        setError(err?.message || 'Unable to access the microphone.');
+        return;
+      } finally {
+        stopStreamTracks(probe);
+      }
+
+      await startCall(characterId);
+    } finally {
+      startingRef.current = false;
+    }
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -196,8 +246,6 @@ export function CallScreen() {
     api('/api/characters?archived=false')
       .then(({ characters }) => setCharacters(characters))
       .catch(() => {});
-
-    startCall(characterId);
 
     return () => {
       clearInterval(timerRef.current);
@@ -256,6 +304,12 @@ export function CallScreen() {
 
   const isActive = phase === 'connecting' || phase === 'connected';
 
+  // Before the call starts we haven't fetched the character via /api/calls/start,
+  // so fall back to the characters list (loaded for the switch menu) to show who
+  // the user is about to call.
+  const idleCharacter = characters.find((c) => (c.id || c._id) === characterId) || null;
+  const displayCharacter = character || idleCharacter;
+
   if (serverState === 'checking') {
     return (
       <div className="flex h-screen items-center justify-center bg-ink-950">
@@ -295,7 +349,7 @@ export function CallScreen() {
           <button
             onClick={() => setSwitchOpen(true)}
             className="btn-secondary !px-3 !py-1.5 text-xs"
-            disabled={!characters.length}
+            disabled={!characters.length || !isActive}
           >
             Switch character
           </button>
@@ -309,8 +363,8 @@ export function CallScreen() {
             <span className="absolute inset-0 animate-pulse-ring rounded-full bg-brand-500/30" />
           )}
           <div className="relative">
-            {character ? (
-              <Avatar name={character.name} src={character.avatarUrl} color={character.avatarColor} size="2xl" />
+            {displayCharacter ? (
+              <Avatar name={displayCharacter.name} src={displayCharacter.avatarUrl} color={displayCharacter.avatarColor} size="2xl" />
             ) : (
               <div className="flex h-40 w-40 items-center justify-center rounded-full bg-white/5">
                 <Spinner className="h-8 w-8 text-brand-400" />
@@ -320,21 +374,23 @@ export function CallScreen() {
         </div>
 
         <div className="text-center">
-          <h1 className="text-2xl font-bold text-white">{character?.name || '…'}</h1>
+          <h1 className="text-2xl font-bold text-white">{displayCharacter?.name || '…'}</h1>
           <p className="mt-1 text-sm text-slate-400">
             {phase === 'connected' ? (mode === 'speaking' ? 'Speaking…' : paused ? 'Paused' : 'Listening…') : STATUS_LABEL[phase]}
           </p>
-          {phase !== 'error' && phase !== 'ended' && (
+          {phase !== 'idle' && phase !== 'error' && phase !== 'ended' && (
             <p className="mt-2 font-mono text-lg text-slate-300 tabular-nums">{formatDuration(duration)}</p>
           )}
         </div>
 
-        <div className="w-full max-w-md">
-          <Waveform conversation={conversationRef.current} source="input" active={isActive && !muted && !paused} />
-          <div className="mt-2">
-            <Waveform conversation={conversationRef.current} source="output" active={isActive && mode === 'speaking' && !paused} height={48} />
+        {phase !== 'idle' && (
+          <div className="w-full max-w-md">
+            <Waveform conversation={conversationRef.current} source="input" active={isActive && !muted && !paused} />
+            <div className="mt-2">
+              <Waveform conversation={conversationRef.current} source="output" active={isActive && mode === 'speaking' && !paused} height={48} />
+            </div>
           </div>
-        </div>
+        )}
 
         {error && (
           <div className="max-w-md rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-200">
@@ -344,15 +400,29 @@ export function CallScreen() {
 
         {phase === 'error' && (
           <div className="flex gap-3">
-            <button className="btn-primary" onClick={() => startCall(characterId)}>Retry</button>
+            <button className="btn-primary" onClick={handleStart}>Retry</button>
             <button className="btn-secondary" onClick={() => navigate('/dashboard')}>Back to dashboard</button>
           </div>
         )}
 
         {phase === 'ended' && (
           <div className="flex gap-3">
-            <button className="btn-primary" onClick={() => startCall(characterId)}>Call again</button>
+            <button className="btn-primary" onClick={handleStart}>Call again</button>
             <button className="btn-secondary" onClick={() => navigate('/dashboard')}>Back to dashboard</button>
+          </div>
+        )}
+
+        {phase === 'idle' && (
+          <div className="flex flex-col items-center gap-4">
+            <button className="btn-primary !px-8 !py-4 text-lg" onClick={handleStart}>
+              <svg className="h-5 w-5" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M6.62 10.79a15.05 15.05 0 006.59 6.59l2.2-2.2a1 1 0 011.01-.24 11.36 11.36 0 003.56.57 1 1 0 011 1V20a1 1 0 01-1 1C10.85 21 4 14.15 4 5a1 1 0 011-1h3.5a1 1 0 011 1c0 1.25.2 2.45.57 3.57a1 1 0 01-.25 1.01l-2.2 2.21z" />
+              </svg>
+              Start call
+            </button>
+            <p className="max-w-xs text-center text-xs text-slate-500">
+              You'll be asked to allow microphone access. Make sure you're on a secure (HTTPS) connection.
+            </p>
           </div>
         )}
 
