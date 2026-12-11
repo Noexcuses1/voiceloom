@@ -83,6 +83,12 @@ export function createApp() {
     app.use(express.static(clientDist, { index: 'index.html', maxAge: '1h' }));
     app.get('*', (req, res, next) => {
       if (req.path.startsWith('/api') || req.path.startsWith('/uploads')) return next();
+      // A request for a missing hashed asset (e.g. /assets/App-<hash>.js from a
+      // stale browser tab) must 404 rather than return index.html, otherwise the
+      // browser receives HTML where it expected JavaScript.
+      if (/\/assets\/.*\.(js|css|mjs|json|svg|png|jpg|jpeg|webp|woff2?|ico)$/i.test(req.path)) {
+        return next();
+      }
       res.sendFile(path.join(clientDist, 'index.html'));
     });
   }

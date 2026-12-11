@@ -6,6 +6,76 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
     <meta name="theme-color" content="#0d0c15" />
     <title>VoiceLoom — AI Character Calling</title>
+    <script>
+      // Recover from a stale code-split bundle after a redeploy. When a browser
+      // has an old build loaded (or cached), dynamic imports reference chunk
+      // filenames that no longer exist on the CDN. Instead of letting those
+      // failures crash the app indefinitely, reload once to fetch the fresh
+      // index.html (which references the current chunk hashes).
+      (function () {
+        var RELOAD_KEY = 'voiceloom:chunk-reload';
+        var RELOAD_WINDOW_MS = 60 * 1000;
+
+        function readMarker() {
+          try {
+            var v = sessionStorage.getItem(RELOAD_KEY);
+            return v ? parseInt(v, 10) || 0 : 0;
+          } catch (e) {
+            return 0;
+          }
+        }
+
+        function shouldReload() {
+          var t = readMarker();
+          if (!t) return true;
+          return Date.now() - t > RELOAD_WINDOW_MS;
+        }
+
+        function markReload() {
+          try { sessionStorage.setItem(RELOAD_KEY, String(Date.now())); } catch (e) {}
+        }
+
+        function clearMarker() {
+          try { sessionStorage.removeItem(RELOAD_KEY); } catch (e) {}
+        }
+
+        function isChunkError(message) {
+          return /Failed to load module script|Failed to fetch dynamically imported module|Expected a JavaScript module|error loading dynamically imported module|importing a module script/i.test(String(message || ''));
+        }
+
+        function recover() {
+          if (!shouldReload()) return false;
+          markReload();
+          try { window.location.reload(); } catch (e) {}
+          return true;
+        }
+
+        window.addEventListener('vite:preloadError', function (event) {
+          if (recover() && event && typeof event.preventDefault === 'function') {
+            event.preventDefault();
+          }
+        });
+
+        window.addEventListener('error', function (event) {
+          if (isChunkError(event && event.message)) recover();
+        }, true);
+
+        window.addEventListener('unhandledrejection', function (event) {
+          var reason = event && event.reason;
+          var msg = reason && (reason.message || reason);
+          if (typeof msg === 'string' && isChunkError(msg)) recover();
+        });
+
+        // Clear the marker once the app has actually mounted so a future,
+        // unrelated stale deployment can also be recovered with a single reload.
+        window.addEventListener('load', function () {
+          setTimeout(function () {
+            var root = document.getElementById('root');
+            if (root && root.hasChildNodes()) clearMarker();
+          }, 3000);
+        });
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>
